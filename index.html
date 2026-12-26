@@ -143,6 +143,17 @@ const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.random()*a.length|0],clamp
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,FONT='"ZCOOL KuaiLe","PingFang SC","Microsoft YaHei",sans-serif';
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('wmsq.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('wmsq.'+k,JSON.stringify(v))}catch{}}};
 
+/* ===== 匿名统计（GoatCounter：无 cookie，不含个人信息）=====
+   STATS 填 GoatCounter 的站点代号，留空则完全不发送。只在正式网址上生效。 */
+const STATS='',SITE='notmzzz.github.io';
+function track(ev,title){
+  if(!STATS||location.hostname!=SITE||navigator.webdriver&&!window.__testStats||navigator.globalPrivacyControl||navigator.doNotTrack=='1')return;
+  let ref='';try{ref=ev?'':new URL(document.referrer).origin}catch{}
+  const q=new URLSearchParams({p:ev||'/',t:title||'外卖守桥',s:screen.width,rnd:Math.random().toString(36).slice(2,8)});if(ev)q.set('e','true');if(ref)q.set('r',ref);
+  new Image().src=`https://${STATS}.goatcounter.com/count?${q}`;
+}
+let plays=0;
+
 /* ===== 画面与透视：x∈[-1,1] 桥宽，z=距离 ===== */
 const H=700,VP=120,YB=585,FAR=130,LINE=6;
 const PRE={轻松:{enemyHp:.9,ramp:.6,enemySpeed:.97,bossHp:.6},标准:{},硬核:{enemyHp:1.05,ramp:1.35,enemySpeed:1.03,bossHp:1.25}};
@@ -272,7 +283,7 @@ function info(id){
 function gain(id){
   if(id=='crew'){G.n=Math.min(CFG.maxRiders,G.n+Math.ceil(G.n*.4));G.top=Math.max(G.top,G.n);return}
   if(id=='heal'){G.hp=r1(Math.min(CFG.rating,G.hp+1.500));return}
-  if(WPN[id]&&canEvo(id)){G.up[id]=3;G.up[id+'X']=1;slowT=.7;G.evoFx={k:id,t:1.5};tune([523,659,784,1047,1319],'e');return WPN[id].en}
+  if(WPN[id]&&canEvo(id)){G.up[id]=3;G.up[id+'X']=1;slowT=.7;G.evoFx={k:id,t:1.5};track('evo-'+id,'进化：'+WPN[id].en);tune([523,659,784,1047,1319],'e');return WPN[id].en}
   if(WPN[id]&&lv(id)>=3){gain('crew');return '招募骑手'}
   G.up[id]=lv(id)+1;if(WPN[id])tip(lv(id)>1?'two':'one',FOOD[WPN[id].ic]);return WPN[id]?WPN[id].n+(lv(id)>1?' 2/3':''):PAS[id].n}
 
@@ -540,10 +551,11 @@ function hideOv(){$('ov').hidden=true;$('ult').hidden=false}
 const rank=win=>win?'城市单王':G.score<40?'实习骑手':G.score<100?'熟手骑手':'金牌骑手';
 const stats=win=>{const f=G.fed,l=G.leaks,m=Math.max(0,f*3-l*5+(win?200:0)),b=best();return`<div class="rc"><h3>送餐小票</h3><p><span>配送费 ${f} 单</span><b>¥${f*3}</b></p><p><span>差评扣款 ${l} 个</span><b>−¥${l*5}</b></p>${win?'<p><span>全城好评奖</span><b>¥200</b></p>':''}<p class="sum"><span>今日实收</span><b>¥${m}</b></p><p><span>店铺评分</span><b>${G.hp.toFixed(1)}</b></p><p><span>历史最佳</span><b>${b} 分</b></p><em>${rank(win)}</em></div>`};
 function best(){const b=Math.max(store.get('best',0),G?.score||0);store.set('best',b);return b}
-function begin(){G=fresh();startWave(1)}
+function begin(){G=fresh();plays++;if(plays<=5)track('start-'+plays,'开始第 '+plays+' 局');if(plays==1){const n=Object.keys(PRE).find(n=>TUNE.every(([k,,a,b])=>k=='sens'||Math.abs(CFG[k]-clamp(DEF[k]*(PRE[n][k]||1),a,b))<.002));track('level-'+({轻松:'easy',标准:'normal',硬核:'hard'}[n]||'custom'),'难度：'+(n||'自定义'))}startWave(1)}
 function menu(r){mode='menu';G=null;setSlot(3);$('hud').hidden=true;
   show(`<h1>外卖守桥</h1><p>别让饿坏的顾客过线<br>漏单收差评，评分归零就关店</p><button class="go" id="go">${r?`继续第 ${r.w} 波`:'开始送餐'}</button>${r?'<button class="go alt" id="new">重新开始</button>':''}<button class="go alt" id="tune">调手感和难度</button>`,r?[()=>{G=Object.assign(fresh(),r);for(const k in WPN)if(lv(k)>=3)G.up[k+'X']=1;startWave(r.w)},begin,()=>tuner(()=>menu(r))]:[begin,()=>tuner(()=>menu(r))],'start')}
 function waveDone(){
+  if(G.w<=10)track('clear-wave-'+G.w,'守住第 '+G.w+' 波');
   mode='pick';G.bl=[];G.lane=null;$('tip').hidden=true;best();if(G.w==CFG.waves)return win();choose();
 }
 function choose(re){
@@ -551,14 +563,14 @@ function choose(re){
   const ev=Object.keys(WPN).filter(canEvo),w=wpnPool().filter(k=>!ev.includes(k)),ps=shuf(['dmg','rate','crit','area'].filter(k=>lv(k)<3));
   const l=[...new Set([...ev.slice(0,2),...w.slice(0,ev.length?1:Math.random()<.5?2:1),...(G.hp<3?['heal']:[]),...ps,'crew','heal'])].slice(0,3);
   show(`<h2>${SLOT[(G.w-1)%5].n}守住了</h2><p>送达 ${G.fed-G.f0} 单，差评 ${G.leaks-G.l0} 个。选一个，继续接单</p>`+l.map((id,i)=>{const u=info(id);return`<button class="card${u.gold?' gold':''}" id="up${i}"><img alt="" src="${(u.ic=='rider'?rider[0]:FOOD[u.ic]).toDataURL()}"><div><em>${u.tag}</em><strong>${u.n}</strong><span>${u.d}</span>${u.pip||''}</div></button>`}).join('')+(re===true?'':'<button class="go alt" id="re">看广告换一批</button><small>原型中不播放广告，点击直接刷新</small>'),
-    [...l.map(id=>()=>{const m=gain(id);tune([659,880],'u');startWave(G.w+1);if(id in WPN)say(m+'！')}),()=>choose(true)]);
+    [...l.map(id=>()=>{const m=gain(id);tune([659,880],'u');startWave(G.w+1);if(id in WPN)say(m+'！')}),()=>{track('ad-reroll','点了看广告换一批');choose(true)}]);
 }
-function win(){tune([523,659,784,1047,1319],'v');show(`<h2>全城好评</h2><p>五波全部送完，大桥守住了</p>${stats(1)}<button class="go">继续加班（无尽模式）</button><button class="go alt">再来一局</button>`,[()=>choose(),begin])}
-function over(){mode='over';hud();saved=null;tune([392,330,262],'o');const near=G.boss?`Boss 只剩 ${Math.max(1,Math.ceil(G.boss.hp/G.boss.max*100))}% 血`:`这一波已经守了 ${Math.min(99,G.t/G.T*100|0)}%`;const why=G.killer?G.killer+'冲过了线':`收到 ${G.leaks} 个差评，评分归零`;const rev=!G.revived;show(`<h2>店铺被下架</h2><p>${why}，倒在第 ${G.w} 波</p><p><strong>${near}</strong></p>${stats()}${rev?'<button class="go">看广告复活</button>':''}<button class="go${rev?' alt':''}">再来一局</button>${rev?'<small>原型中不播放广告，点击直接复活</small>':''}`,
-    [...(rev?[()=>{G.revived=true;G.killer='';G.n=Math.max(G.n,Math.ceil(E(G.w)*.9));G.hp=Math.max(G.hp,3);G.safe=3;G.en.forEach(e=>{if(!e.boss&&e.z<45)hurt(e,1e9)});G.en=G.en.filter(e=>!e.dead);if(G.boss)G.boss.z=Math.max(G.boss.z,55);G.st=[];mode='play';hideOv();say('满血复工')}]:[]),begin])}
+function win(){tune([523,659,784,1047,1319],'v');show(`<h2>全城好评</h2><p>五波全部送完，大桥守住了</p>${stats(1)}<button class="go">继续加班（无尽模式）</button><button class="go alt">再来一局</button>`,[()=>{track('endless','进入无尽模式');choose()},begin])}
+function over(){mode='over';if(G.w<=10)track('fail-wave-'+G.w,'倒在第 '+G.w+' 波');hud();saved=null;tune([392,330,262],'o');const near=G.boss?`Boss 只剩 ${Math.max(1,Math.ceil(G.boss.hp/G.boss.max*100))}% 血`:`这一波已经守了 ${Math.min(99,G.t/G.T*100|0)}%`;const why=G.killer?G.killer+'冲过了线':`收到 ${G.leaks} 个差评，评分归零`;const rev=!G.revived;show(`<h2>店铺被下架</h2><p>${why}，倒在第 ${G.w} 波</p><p><strong>${near}</strong></p>${stats()}${rev?'<button class="go">看广告复活</button>':''}<button class="go${rev?' alt':''}">再来一局</button>${rev?'<small>原型中不播放广告，点击直接复活</small>':''}`,
+    [...(rev?[()=>{track('ad-revive','点了看广告复活');G.revived=true;G.killer='';G.n=Math.max(G.n,Math.ceil(E(G.w)*.9));G.hp=Math.max(G.hp,3);G.safe=3;G.en.forEach(e=>{if(!e.boss&&e.z<45)hurt(e,1e9)});G.en=G.en.filter(e=>!e.dead);if(G.boss)G.boss.z=Math.max(G.boss.z,55);G.st=[];mode='play';hideOv();say('满血复工')}]:[]),begin])}
 function tuner(back){
   const cur=()=>Object.fromEntries(TUNE.map(([k])=>[k,CFG[k]])),names=Object.keys(PRE);
-  show(`<h2>调手感</h2><p>改动自动保存；饥饿值和数量从下一批顾客起生效</p><div class="pre">${names.map(n=>`<button>${n}</button>`).join('')}</div>${TUNE.map(([k,n,a,b,s])=>`<label for="t-${k}"><span>${n}</span><output id="v-${k}"></output><input type="range" id="t-${k}" min="${a}" max="${b}" step="${s}"></label>`).join('')}<div class="pre"><button id="cp">复制参数</button></div><button class="go">完成</button>`,
+  show(`<h2>调手感</h2><p>改动自动保存；饥饿值和数量从下一批顾客起生效</p>${STATS?'<p><small>本页会匿名统计玩到第几波，不含个人信息</small></p>':''}<div class="pre">${names.map(n=>`<button>${n}</button>`).join('')}</div>${TUNE.map(([k,n,a,b,s])=>`<label for="t-${k}"><span>${n}</span><output id="v-${k}"></output><input type="range" id="t-${k}" min="${a}" max="${b}" step="${s}"></label>`).join('')}<div class="pre"><button id="cp">复制参数</button></div><button class="go">完成</button>`,
     [...names.map(n=>()=>{for(const[k,,a,b]of TUNE)if(k!='sens')CFG[k]=clamp(+(DEF[k]*(PRE[n][k]||1)).toFixed(3),a,b);sync()}),
      ()=>navigator.clipboard.writeText(JSON.stringify(cur())).then(()=>$('cp').textContent='已复制',()=>$('cp').textContent='复制失败，请截图'),back]);
   const sync=()=>{for(const[k]of TUNE){$('t-'+k).value=CFG[k];$('v-'+k).textContent=+CFG[k].toFixed(2)}const same=n=>TUNE.every(([k,,a,b])=>k=='sens'||Math.abs(CFG[k]-clamp(DEF[k]*(PRE[n][k]||1),a,b))<.002),pn=names.find(same);store.set('tune4',pn?{p:pn,sens:CFG.sens}:cur());
@@ -591,6 +603,7 @@ const ro=new ResizeObserver(resize);ro.observe(cv);resize();muteUI();
 const boot=d=>menu(d?.v==7?d:null),hot=window.claude?.hot;
 hot?.snapshot(()=>saved||{});
 hot?.ready?hot.ready(boot):boot(hot?.data);
+track();
 requestAnimationFrame(frame);
 /* 调试与自动测试入口 */
 window.wmsq={CFG,get G(){return G},get mode(){return mode},ult,gain,foe,BOSS,step(dt){if(mode=='play'){update(dt);fxStep(dt)}},E};
