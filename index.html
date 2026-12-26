@@ -129,6 +129,7 @@ const CFG={
   enemyHp:1.8,          // 普通顾客饥饿值系数
   ramp:1.7,              // 每波难度递增
   range:72,              // 投喂射程，越短顾客压得越近
+  late:1.25,             // 后段加压：第 3 波起顾客更饿、更多，Boss 更耐打；1=不加压
   bossHp:65,
   sens:1.250,            // 拖动灵敏度（触屏）
   count:1.1,               // 顾客数量倍率
@@ -139,7 +140,7 @@ const CFG={
   gateShoot:.005,        // 每次命中给加法门增加的数值（相对预期人数）
 };
 const DEF={...CFG};
-const TUNE=[['sens','拖动灵敏度',.6,2.5,.05],['enemyHp','顾客饥饿值',.4,3,.05],['ramp','每波难度递增',0,3,.05],['enemySpeed','顾客速度',7,22,.5],['count','顾客数量',.5,2,.1],['flank','侧翼偷袭',0,3,.25],['bossHp','Boss 血量',15,160,1],['fireRate','投喂速度',2,8,.25],['weapon','武器威力',.3,3,.1],['range','投喂射程',40,100,2]];
+const TUNE=[['sens','拖动灵敏度',.6,2.5,.05],['enemyHp','顾客饥饿值',.4,3,.05],['ramp','每波难度递增',0,3,.05],['late','后段加压',1,2,.05],['enemySpeed','顾客速度',7,22,.5],['count','顾客数量',.5,2,.1],['flank','侧翼偷袭',0,3,.25],['bossHp','Boss 血量',15,160,1],['fireRate','投喂速度',2,8,.25],['weapon','武器威力',.3,3,.1],['range','投喂射程',40,100,2]];
 const $=i=>document.getElementById(i),cv=$('cv'),g=cv.getContext('2d'),TAU=Math.PI*2;
 const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.random()*a.length|0],clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,FONT='"ZCOOL KuaiLe","PingFang SC","Microsoft YaHei",sans-serif';
@@ -158,8 +159,8 @@ let plays=0;
 
 /* ===== 画面与透视：x∈[-1,1] 桥宽，z=距离 ===== */
 const H=700,VP=120,YB=585,FAR=130,LINE=6;
-const PRE={轻松:{enemyHp:.9,ramp:.6,enemySpeed:.97,bossHp:.6},标准:{},硬核:{enemyHp:1.05,ramp:1.35,enemySpeed:1.03,bossHp:1.25}};
-{let t=store.get('tune4',null)||{p:'标准',sens:store.get('tune3',{}).sens};if(PRE[t.p]){const m=PRE[t.p];t={...Object.fromEntries(TUNE.filter(a=>a[0]!='sens').map(([k])=>[k,DEF[k]*(m[k]||1)])),sens:t.sens}}for(const[k,,a,b]of TUNE)if(typeof t[k]=='number')CFG[k]=clamp(t[k],a,b)}
+const PRE={轻松:{late:1/DEF.late,enemyHp:.9,ramp:.6,enemySpeed:.97,bossHp:.6},标准:{},硬核:{late:1/DEF.late,enemyHp:1.05,ramp:1.35,enemySpeed:1.03,bossHp:1.25}};
+{let t=store.get('tune4',null)||{p:'标准',sens:store.get('tune3',{}).sens};if(PRE[t.p]){const m=PRE[t.p];t={...Object.fromEntries(TUNE.filter(a=>a[0]!='sens').map(([k])=>[k,DEF[k]*(m[k]||1)])),sens:t.sens}}else t.late??=1;for(const[k,,a,b]of TUNE)if(typeof t[k]=='number')CFG[k]=clamp(t[k],a,b)}
 const SLOT=[
   {n:'早餐高峰',t:'07:30',sky:['#7fd0ea','#c9ecf0','#fff1c4'],sun:['#fff6c8','#fffbe6'],sy:178,cl:'#ffffffd0',far:['#8fc3cf','#7db4c2'],near:['#4f93a8','#3f7f95'],win:'#d6f3f7',wat:['#cdeee6','#5cc3c4','#2a9db0','#177a94'],deck:'#ffe9bf',edge:'#f2cf97',pl:'#ebc88f'},
   {n:'午高峰',t:'12:00',sky:['#2f9fe0','#74c9ee','#d3f1f7'],sun:['#fff3a8','#fffbe0'],sy:96,cl:'#ffffffe8',far:['#7fb4dc','#6ca3ce'],near:['#3c6fa8','#305d92'],win:'#bfe3fa',wat:['#bfe9f2','#45bcd0','#1a93b8','#0f6d96'],deck:'#fff0cc',edge:'#f5d6a0',pl:'#efcf98'},
@@ -447,13 +448,14 @@ function startWave(w){
   q.sort((a,b)=>a.t-b.t);G.T=q.at(-1).t+7;
   mode='play';hideOv();$('hud').hidden=false;tq=[];tipT=0;$('tip').hidden=true;if(w==1)tip('rule');ticket(w,boss);hud();
 }
-const unit=()=>CFG.enemyHp*(G.w==1?.7:G.w==2?.75:G.w>3&&!G.bw?1.300:1)*(1+CFG.ramp*(G.w-1))*E(G.w)**(1-CFG.adapt)*power()**CFG.adapt;
+const late=()=>G.w>2?CFG.late:1;
+const unit=()=>CFG.enemyHp*late()*(G.w==1?.7:G.w==2?.75:G.w>3&&!G.bw?1.300:1)*(1+CFG.ramp*(G.w-1))*E(G.w)**(1-CFG.adapt)*power()**CFG.adapt;
 function foe(k,x,z,raw){if(!raw&&G.ev=='rain'&&k=='n'&&Math.random()<.35)k='umb';const d=KIND[k],e={k,x,z,hp:d.hp*unit(),sp:d.sp,sz:d.sz,r:d.r,cost:d.cost,hit:d.hit,armor:d.armor||1,spr:pick(d.spr),ph:rnd(0,9),flash:0,burn:0};e.max=e.hp;G.en.push(e);return e}
 const CAST={2:['zig','zig','zig'],3:['horn'],4:['split','refund','horn','split','zig'],5:['refund','split']};
 function special(i){if(G.w<2)return;const L=CAST[G.w]||['zig','horn','split','refund'],k=G.w>5?pick(L):L[i];if(!k)return;const n=G.w>3&&k=='zig'||G.w>5?2:1;for(let j=0;j<n;j++){foe(k,k=='horn'?0:rnd(-.6,.6),104+j*9);}if(k=='horn')for(let j=0;j<4;j++)foe('n',(j-1.500)*.24,110);tip(k,KIND[k].spr[0][0])}
 function pack(i){
   special(i==9?-1:i);if(G.w>1&&i!=9)tip('umb',KIND.umb.spr[0][0]);
-  const c=Math.min(8+G.w*1.800|0,18)*CFG.count*(G.ev=='sale'?1.300:1)|0,x0=rnd(-.5,.5),m=i==9?0:(i+G.w)%4;
+  const c=Math.min(8+G.w*1.800|0,18)*CFG.count*(1+(late()-1)*.6)*(G.ev=='sale'?1.300:1)|0,x0=rnd(-.5,.5),m=i==9?0:(i+G.w)%4;
   if(i==9){for(let j=0;j<5;j++)foe('fast',clamp(x0+rnd(-.35,.35),-.85,.85),100+j*3);return}
   if(G.w>1){const s=x0>0?-1:1,f=Math.round((1+G.w*.5)*CFG.flank);for(let j=0;j<f;j++)foe('fast',s*rnd(.55,.85),112+j*4)}
   if(m==0)for(let j=0;j<c;j++)foe('n',(j%5-2)*.2+x0*.7,100+(j/5|0)*6);
